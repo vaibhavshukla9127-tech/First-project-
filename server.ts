@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { GoogleGenAI, ThinkingLevel, type GenerateContentResponse } from '@google/genai';
 import {
+  FITNESS_ASSISTANT_SYSTEM_INSTRUCTION,
   formatGeminiError,
   resolveGeminiModel,
   toGeminiContents,
@@ -16,9 +17,7 @@ const __dirname = path.dirname(__filename);
 const PORT = Number(process.env.PORT) || 3000;
 const GEMINI_MODEL = resolveGeminiModel(process.env.GEMINI_MODEL);
 
-const SYSTEM_INSTRUCTION =
-  'You are My AI, a helpful, clear, and concise AI assistant powered by Google Gemini. ' +
-  'Format code snippets using markdown fenced code blocks with the language name, and keep answers well-structured and readable on both desktop and mobile screens.';
+const SYSTEM_INSTRUCTION = FITNESS_ASSISTANT_SYSTEM_INSTRUCTION;
 
 function getGeminiClient(): GoogleGenAI | null {
   const apiKey = process.env.GEMINI_API_KEY?.trim();

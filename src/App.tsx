@@ -1,364 +1,185 @@
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type FormEvent,
-  type KeyboardEvent,
-} from 'react';
-import { ChatMessage } from './components/ChatMessage';
-import {
-  MAX_MESSAGE_LENGTH,
-  type ApiChatMessage,
-  type ChatMessageItem,
-} from './utils/chatValidation';
+import { useCallback, useEffect, useState } from 'react';
+import { BookOpen, Dumbbell, Home, Info, MessageSquare } from 'lucide-react';
+import { AiFitnessAssistant } from './components/AiFitnessAssistant';
+import { AboutContactPage } from './components/AboutContactPage';
+import { ExerciseGuidePage } from './components/ExerciseGuidePage';
+import { HomePage } from './components/HomePage';
+import { WorkoutLibraryPage } from './components/WorkoutLibraryPage';
+import { NAV_ITEMS, parseRouteHash, type PageId } from './data/fitnessData';
 
-const WELCOME_MESSAGE =
-  "Hi! I'm My AI, powered by Google Gemini. Ask me anything—from coding questions to quick summaries.";
-
-function createId(): string {
-  return `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
-}
-
-function createWelcomeMessages(): ChatMessageItem[] {
-  return [
-    {
-      id: 'welcome',
-      role: 'assistant',
-      content: WELCOME_MESSAGE,
-    },
-  ];
+function getMobileIcon(id: PageId) {
+  switch (id) {
+    case 'home':
+      return Home;
+    case 'workouts':
+      return Dumbbell;
+    case 'guide':
+      return BookOpen;
+    case 'assistant':
+      return MessageSquare;
+    case 'about':
+      return Info;
+  }
 }
 
 export default function App() {
-  const [messages, setMessages] = useState<ChatMessageItem[]>(createWelcomeMessages);
-  const [input, setInput] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
+  const [activePage, setActivePage] = useState<PageId>(() =>
+    typeof window !== 'undefined' ? parseRouteHash(window.location.hash) : 'home'
+  );
+  const [selectedWorkoutId, setSelectedWorkoutId] = useState<string | null>(null);
 
-  const chatContainerRef = useRef<HTMLElement | null>(null);
-  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
-  const abortControllerRef = useRef<AbortController | null>(null);
-
-  const scrollToBottom = useCallback((instant = false) => {
-    const container = chatContainerRef.current;
-    if (!container) return;
-    container.scrollTo({
-      top: container.scrollHeight,
-      behavior: instant ? 'auto' : 'smooth',
-    });
+  const navigateTo = useCallback((page: PageId) => {
+    setActivePage(page);
+    if (typeof window !== 'undefined') {
+      const targetHash = `#${page}`;
+      if (window.location.hash !== targetHash) {
+        window.history.pushState(null, '', targetHash);
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
   }, []);
 
-  const resizeTextarea = useCallback(() => {
-    const el = textareaRef.current;
-    if (!el) return;
-    el.style.height = 'auto';
-    el.style.height = `${Math.min(el.scrollHeight, 140)}px`;
+  const openWorkoutFromHome = useCallback(
+    (workoutId: string) => {
+      setSelectedWorkoutId(workoutId);
+      navigateTo('workouts');
+    },
+    [navigateTo]
+  );
+
+  useEffect(() => {
+    const handleHashChange = () => {
+      setActivePage(parseRouteHash(window.location.hash));
+    };
+    window.addEventListener('hashchange', handleHashChange);
+    return () => window.removeEventListener('hashchange', handleHashChange);
   }, []);
-
-  useEffect(() => {
-    scrollToBottom();
-  }, [messages, scrollToBottom]);
-
-  // Keep latest message visible when Android soft keyboard opens or closes.
-  useEffect(() => {
-    const vv = window.visualViewport;
-    if (!vv) return;
-    const handleViewportResize = () => scrollToBottom(true);
-    vv.addEventListener('resize', handleViewportResize);
-    return () => vv.removeEventListener('resize', handleViewportResize);
-  }, [scrollToBottom]);
-
-  useEffect(() => {
-    return () => {
-      abortControllerRef.current?.abort();
-    };
-  }, []);
-
-  const handleInputChange = (value: string) => {
-    setInput(value);
-    requestAnimationFrame(resizeTextarea);
-  };
-
-  const handleNewChat = () => {
-    abortControllerRef.current?.abort();
-    abortControllerRef.current = null;
-    setIsLoading(false);
-    setMessages(createWelcomeMessages());
-    setInput('');
-    if (textareaRef.current) {
-      textareaRef.current.style.height = 'auto';
-      textareaRef.current.focus();
-    }
-  };
-
-  const sendMessage = async () => {
-    const trimmed = input.trim();
-    if (!trimmed || isLoading) return;
-
-    const userMessage: ChatMessageItem = {
-      id: createId(),
-      role: 'user',
-      content: trimmed,
-    };
-
-    const assistantId = createId();
-    const placeholderAssistant: ChatMessageItem = {
-      id: assistantId,
-      role: 'assistant',
-      content: '',
-      isStreaming: true,
-    };
-
-    const apiHistory: ApiChatMessage[] = [
-      ...messages
-        .filter((m) => !m.isError && m.id !== 'welcome')
-        .map((m) => ({ role: m.role, content: m.content })),
-      { role: 'user', content: trimmed },
-    ];
-
-    setMessages((prev) => [...prev, userMessage, placeholderAssistant]);
-    setInput('');
-    if (textareaRef.current) {
-      textareaRef.current.style.height = 'auto';
-    }
-    setIsLoading(true);
-
-    const controller = new AbortController();
-    abortControllerRef.current = controller;
-
-    try {
-      const response = await fetch('/api/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ messages: apiHistory, stream: true }),
-        signal: controller.signal,
-      });
-
-      const contentType = response.headers.get('content-type') || '';
-
-      if (!response.ok) {
-        let errorMsg = 'Something went wrong while contacting Google Gemini.';
-        if (contentType.includes('application/json')) {
-          const data = (await response.json()) as { error?: string };
-          if (data.error) errorMsg = data.error;
-        }
-        throw new Error(errorMsg);
-      }
-
-      if (contentType.includes('text/event-stream') && response.body) {
-        const reader = response.body.getReader();
-        const decoder = new TextDecoder();
-        let buffer = '';
-        let accumulated = '';
-
-        while (true) {
-          const { value, done } = await reader.read();
-          if (done) break;
-
-          buffer += decoder.decode(value, { stream: true });
-          const events = buffer.split('\n\n');
-          buffer = events.pop() ?? '';
-
-          for (const eventChunk of events) {
-            const line = eventChunk
-              .split('\n')
-              .find((l) => l.startsWith('data: '));
-            if (!line) continue;
-
-            const payload = JSON.parse(line.slice(6)) as {
-              delta?: string;
-              done?: boolean;
-              error?: string;
-            };
-
-            if (payload.error) {
-              throw new Error(payload.error);
-            }
-
-            if (payload.delta) {
-              accumulated += payload.delta;
-              const nextContent = accumulated;
-              setMessages((prev) =>
-                prev.map((m) =>
-                  m.id === assistantId
-                    ? { ...m, content: nextContent, isStreaming: true }
-                    : m
-                )
-              );
-            }
-          }
-        }
-
-        setMessages((prev) =>
-          prev.map((m) =>
-            m.id === assistantId
-              ? {
-                  ...m,
-                  content:
-                    accumulated.trim() ||
-                    'Google Gemini returned an empty response. Please try again.',
-                  isError: !accumulated.trim(),
-                  isStreaming: false,
-                }
-              : m
-          )
-        );
-      } else {
-        const data = (await response.json()) as { reply?: string; error?: string };
-        if (data.error) {
-          throw new Error(data.error);
-        }
-        const reply = data.reply?.trim();
-        setMessages((prev) =>
-          prev.map((m) =>
-            m.id === assistantId
-              ? {
-                  ...m,
-                  content:
-                    reply || 'Google Gemini returned an empty response. Please try again.',
-                  isError: !reply,
-                  isStreaming: false,
-                }
-              : m
-          )
-        );
-      }
-    } catch (err) {
-      if (err instanceof DOMException && err.name === 'AbortError') {
-        return;
-      }
-      const errorMessage =
-        err instanceof Error
-          ? err.message
-          : 'Network error. Please check your connection and try again.';
-
-      setMessages((prev) =>
-        prev.map((m) =>
-          m.id === assistantId
-            ? {
-                ...m,
-                content: errorMessage,
-                isError: true,
-                isStreaming: false,
-              }
-            : m
-        )
-      );
-    } finally {
-      if (abortControllerRef.current === controller) {
-        abortControllerRef.current = null;
-        setIsLoading(false);
-      }
-    }
-  };
-
-  const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    void sendMessage();
-  };
-
-  const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key !== 'Enter' || e.shiftKey) return;
-    // Allow natural newline entry on touch keyboards (Android); send on desktop Enter.
-    const isTouchDevice =
-      typeof window !== 'undefined' &&
-      window.matchMedia('(pointer: coarse)').matches;
-    if (isTouchDevice) return;
-
-    e.preventDefault();
-    void sendMessage();
-  };
-
-  const canSend = input.trim().length > 0 && !isLoading;
 
   return (
-    <div className="app">
-      {/* Top Header */}
-      <header className="header">
-        <div className="brand">
-          <div className="brand-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M12 2L14.8 8.6L22 9.3L16.5 14L18.2 21L12 17.3L5.8 21L7.5 14L2 9.3L9.2 8.6L12 2Z" />
-            </svg>
-          </div>
-          <h1 className="brand-title">My AI</h1>
-        </div>
-
-        <button
-          id="new-chat-btn"
-          className="new-chat-btn"
-          type="button"
-          aria-label="Start a new chat"
-          title="New Chat"
-          onClick={handleNewChat}
-        >
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            aria-hidden="true"
+    <div className="flex min-h-dvh flex-col">
+      {/* Top Navigation Bar — 3-Zone Contract on Desktop, Compact 52px App Bar on Android/Mobile */}
+      <header className="sticky top-0 z-30 border-b border-slate-800/90 bg-[#060811]/90 backdrop-blur-md pt-safe">
+        <div className="mx-auto flex h-[52px] w-full max-w-6xl items-center justify-between gap-8 px-4 sm:px-6 md:h-16">
+          {/* Zone 1: Single-line Brand Wordmark */}
+          <a
+            href="#home"
+            onClick={(e) => {
+              e.preventDefault();
+              navigateTo('home');
+            }}
+            className="font-display shrink-0 whitespace-nowrap text-lg font-bold tracking-tight text-slate-50 transition-colors hover:text-blue-300 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-400"
           >
-            <path d="M12 5v14M5 12h14" strokeLinecap="round" />
-          </svg>
-          <span>New Chat</span>
-        </button>
+            My Home Work
+          </a>
+
+          {/* Zone 2: 5 Clean Single-Line Nav Links (Desktop) */}
+          <nav
+            aria-label="Primary navigation"
+            className="hidden items-center gap-6 md:flex"
+          >
+            {NAV_ITEMS.map((item) => {
+              const isActive = activePage === item.id;
+              return (
+                <a
+                  key={item.id}
+                  href={`#${item.id}`}
+                  aria-current={isActive ? 'page' : undefined}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    navigateTo(item.id);
+                  }}
+                  className={`relative shrink-0 whitespace-nowrap py-1 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-400 ${
+                    isActive
+                      ? 'text-blue-300 after:absolute after:right-0 after:bottom-0 after:left-0 after:h-[2px] after:rounded-full after:bg-gradient-to-r after:from-blue-400 after:to-purple-400'
+                      : 'text-slate-300 hover:text-slate-50'
+                  }`}
+                >
+                  {item.label}
+                </a>
+              );
+            })}
+          </nav>
+
+          {/* Zone 3: Single Primary Action */}
+          <div className="flex shrink-0 items-center">
+            <button
+              type="button"
+              onClick={() => navigateTo(activePage === 'assistant' ? 'workouts' : 'assistant')}
+              className="btn-primary-glow inline-flex min-h-[38px] items-center justify-center whitespace-nowrap rounded-lg px-4 py-2 text-xs font-semibold sm:text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-400"
+            >
+              {activePage === 'assistant' ? 'Browse Workouts' : 'Ask AI Coach'}
+            </button>
+          </div>
+        </div>
       </header>
 
-      {/* Chat Area */}
-      <main
-        id="chat-container"
-        ref={chatContainerRef}
-        className="chat-container"
-        aria-live="polite"
-      >
-        <div id="chat-messages" className="chat-messages">
-          {messages.map((message) => (
-            <ChatMessage key={message.id} message={message} />
-          ))}
-        </div>
+      {/* Main Page View */}
+      <main className="flex-1 pb-[76px] md:pb-10">
+        {activePage === 'home' && (
+          <HomePage onNavigate={navigateTo} onOpenWorkout={openWorkoutFromHome} />
+        )}
+        {activePage === 'workouts' && (
+          <WorkoutLibraryPage
+            initialWorkoutId={selectedWorkoutId}
+            onClearInitialWorkout={() => setSelectedWorkoutId(null)}
+          />
+        )}
+        {activePage === 'guide' && <ExerciseGuidePage />}
+        {activePage === 'assistant' && <AiFitnessAssistant />}
+        {activePage === 'about' && <AboutContactPage onNavigate={navigateTo} />}
       </main>
 
-      {/* Input Area */}
-      <footer className="input-area">
-        <form id="chat-form" className="chat-form" autoComplete="off" onSubmit={handleSubmit}>
-          <textarea
-            id="message-input"
-            ref={textareaRef}
-            className="message-input"
-            rows={1}
-            placeholder="Message My AI..."
-            aria-label="Message My AI"
-            maxLength={MAX_MESSAGE_LENGTH}
-            value={input}
-            onChange={(e) => handleInputChange(e.target.value)}
-            onKeyDown={handleKeyDown}
-            disabled={isLoading}
-          />
-          <button
-            id="send-btn"
-            className="send-btn"
-            type="submit"
-            aria-label="Send message"
-            disabled={!canSend}
-          >
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.2"
-              aria-hidden="true"
-            >
-              <path
-                d="M12 19V5M5 12l7-7 7 7"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-          </button>
-        </form>
-        <p className="disclaimer">My AI can make mistakes. Conversations are not stored.</p>
+      {/* Quiet Desktop Footer */}
+      <footer className="hidden border-t border-slate-800/80 bg-[#060811] md:block">
+        <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-4 px-6 py-6 text-xs text-slate-400">
+          <p className="font-display font-semibold text-slate-200">My Home Work</p>
+          <div className="flex flex-wrap items-center gap-5">
+            {NAV_ITEMS.map((item) => (
+              <a
+                key={`footer-${item.id}`}
+                href={`#${item.id}`}
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigateTo(item.id);
+                }}
+                className="transition-colors hover:text-slate-200"
+              >
+                {item.label}
+              </a>
+            ))}
+          </div>
+          <p>General wellness guidance only. Rest and hydrate as needed.</p>
+        </div>
       </footer>
+
+      {/* Mobile / Android Fixed 5-Tab Bottom Navigation Bar (Height 60px + safe area) */}
+      <nav
+        aria-label="Mobile navigation"
+        className="fixed right-0 bottom-0 left-0 z-40 border-t border-slate-800/90 bg-[#060811]/95 backdrop-blur-md pb-safe md:hidden"
+      >
+        <div className="grid h-[60px] grid-cols-5 items-center">
+          {NAV_ITEMS.map((item) => {
+            const Icon = getMobileIcon(item.id);
+            const isActive = activePage === item.id;
+            return (
+              <button
+                key={`mobile-${item.id}`}
+                type="button"
+                aria-current={isActive ? 'page' : undefined}
+                onClick={() => navigateTo(item.id)}
+                className={`flex min-h-[48px] flex-col items-center justify-center gap-1 px-1 transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-blue-400 ${
+                  isActive ? 'text-blue-400' : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                <Icon className="h-5 w-5" aria-hidden="true" />
+                <span className="truncate text-[11px] font-medium tracking-tight">
+                  {item.mobileLabel}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
     </div>
   );
 }

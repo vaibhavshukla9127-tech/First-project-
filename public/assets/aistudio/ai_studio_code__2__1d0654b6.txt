@@ -1,0 +1,11 @@
+# Required: Your OpenAI (or compatible provider) API key
+OPENAI_API_KEY=sk-your-api-key-here
+
+# Optional: Model name (default: gpt-4o-mini)
+AI_MODEL=gpt-4o-mini
+
+# Optional: API endpoint (works with OpenAI, Groq, OpenRouter, etc.)
+AI_API_URL=https://api.openai.com/v1/chat/completions
+
+# Optional: Server port
+PORT=3000

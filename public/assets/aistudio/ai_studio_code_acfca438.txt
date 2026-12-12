@@ -1,0 +1,8 @@
+my-ai/
+├── package.json
+├── .env.example
+├── server.js
+└── public/
+    ├── index.html
+    ├── styles.css
+    └── app.js

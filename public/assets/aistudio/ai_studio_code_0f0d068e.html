@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content"
+    />
+    <meta name="theme-color" content="#171717" />
+    <title>My AI</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="app">
+      <!-- Top Header -->
+      <header class="header">
+        <div class="brand">
+          <div class="brand-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M12 2L14.8 8.6L22 9.3L16.5 14L18.2 21L12 17.3L5.8 21L7.5 14L2 9.3L9.2 8.6L12 2Z" />
+            </svg>
+          </div>
+          <h1 class="brand-title">My AI</h1>
+        </div>
+
+        <button
+          id="new-chat-btn"
+          class="new-chat-btn"
+          type="button"
+          aria-label="Start a new chat"
+          title="New Chat"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M12 5v14M5 12h14" stroke-linecap="round" />
+          </svg>
+          <span>New Chat</span>
+        </button>
+      </header>
+
+      <!-- Chat Area -->
+      <main id="chat-container" class="chat-container" aria-live="polite">
+        <div id="chat-messages" class="chat-messages"></div>
+      </main>
+
+      <!-- Input Area -->
+      <footer class="input-area">
+        <form id="chat-form" class="chat-form" autocomplete="off">
+          <textarea
+            id="message-input"
+            class="message-input"
+            rows="1"
+            placeholder="Message My AI..."
+            aria-label="Message My AI"
+            maxlength="4000"
+          ></textarea>
+          <button
+            id="send-btn"
+            class="send-btn"
+            type="submit"
+            aria-label="Send message"
+            disabled
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+              <path d="M12 19V5M5 12l7-7 7 7" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
+        </form>
+        <p class="disclaimer">My AI can make mistakes. Conversations are not stored.</p>
+      </footer>
+    </div>
+
+    <script src="app.js"></script>
+  </body>
+</html>
